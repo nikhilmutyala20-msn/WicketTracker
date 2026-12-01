@@ -1,186 +1,35 @@
 <!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Wicket Tracker</title>
-
-    <link rel="stylesheet" href="style.css">
-
-    <!-- AOS CSS -->
-    <link
-        href="https://unpkg.com/aos@2.3.1/dist/aos.css"
-        rel="stylesheet">
-</head>
-
-<body>
-
-    <!-- Background Gradient -->
-    <img
-        class="image-gradient"
-        src="assets/gradient.png"
-        alt="">
-
-    <div class="layer-blur"></div>
-
-
-    <div class="container">
-
-        <!-- ================= HEADER ================= -->
-
-        <header>
-
-            <h1
-                data-aos="fade-down"
-                data-aos-duration="1500"
-                class="logo">
-                WICKET TRACKER
-            </h1>
-
-
-            <nav>
-
-                <a
-                    data-aos="fade-down"
-                    data-aos-duration="1500"
-                    href="index.html">
-                    Home
-                </a>
-
-                <a
-                    data-aos="fade-down"
-                    data-aos-duration="2000"
-                    href="about.html">
-                    About
-                </a>
-
-                <a
-                    data-aos="fade-down"
-                    data-aos-duration="2500"
-                    href="#">
-                    Contact
-                </a>
-
-            </nav>
-
-
-            <!-- SIGN IN -->
-
-            <a
-                data-aos="fade-down"
-                data-aos-duration="3000"
-                href="login.html"
-                class="btn-signing">
-
-                Sign In
-
-            </a>
-
-        </header>
-
-
-        <!-- ================= HERO SECTION ================= -->
-
-        <main>
-
-            <div class="content">
-
-                <!-- INTRO TAG -->
-
-                <div
-                    class="tag-box"
-                    data-aos="fade-right"
-                    data-aos-duration="1500">
-
-                    <div class="tag">
-                        Introducing the Wicket Tracker |
-                    </div>
-
-                </div>
-
-
-                <!-- MAIN TITLE -->
-
-                <h1
-                    class="title"
-                    data-aos="fade-right"
-                    data-aos-duration="2000">
-
-                    Track your matches
-
-                </h1>
-
-
-                <!-- DESCRIPTION -->
-
-                <p
-                    class="description"
-                    data-aos="fade-right"
-                    data-aos-duration="2500">
-
-                    Wicket Tracker is a web application that allows you
-                    to track and analyze your cricket matches.
-                    With our easy-to-use interface, you can keep track
-                    of scores, player statistics, and match progress.
-
-                </p>
-
-
-                <!-- BUTTONS -->
-
-                <div class="buttons">
-
-                    <!-- DOCUMENTATION -->
-
-                    <a
-                        href="#"
-                        class="btn-get-started"
-                        data-aos="fade-right"
-                        data-aos-duration="3000">
-
-                        Documentation &gt;
-
-                    </a>
-
-
-                    <!-- GET STARTED -->
-
-                    <a
-                        href="login.html"
-                        class="btn-signing-main"
-                        data-aos="fade-left"
-                        data-aos-duration="3000">
-
-                        Get Started
-
-                    </a>
-
-                </div>
-
-            </div>
-
-        </main>
-
-    </div>
-
-
-    <!-- ================= AOS JS ================= -->
-
-    <script
-        src="https://unpkg.com/aos@2.3.1/dist/aos.js">
-    </script>
-
-
-    <script>
-
-        AOS.init({
-            once: true
-        });
-
-    </script>
-
-</body>
-
-</html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Wicket Tracker</title><link rel="stylesheet" href="/style.css"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
+<body class="landing-page"><img class="image-gradient" src="/assets/gradient.png" alt=""><div class="layer-blur"></div>
+<div class="container"><header><a class="brand" href="/">WICKET TRACKER</a><nav><a href="/">Home</a><a href="/about.html">About</a><a href="/contact.html">Contact</a></nav><a class="btn btn-light" href="/login.html">Sign in</a></header>
+<main class="hero"><div class="tag-box"><div class="tag">INTRODUCING THE WICKET TRACKER</div></div><p class="eyebrow">THE GAME, DECODED.</p><h1>Track your matches.<br><span>Understand every wicket.</span></h1><p class="description">A smarter way to follow cricket matches, manage scorecards and explore video-based wicket analysis. Bring your match data into one place.</p><div class="buttons"><a class="btn btn-outline" href="/about.html">Explore platform <span>↗</span></a><a class="btn btn-primary" href="/register.html">Get started <span>→</span></a></div><div class="hero-foot"><span class="live-dot"></span> MATCH TRACKING · SCOREBOARD OCR · VIDEO INSIGHTS</div></main>
+<!-- Interactive Wicket Tracker emblem: switches from wickets to a cricket ball on hover/focus. -->
+<div class="hero-emblem" id="heroEmblem" role="img" aria-label="Interactive Wicket Tracker cricket emblem">
+  <div class="emblem-aura"></div>
+  <svg class="emblem-art" viewBox="0 0 420 420" aria-hidden="true">
+    <defs>
+      <linearGradient id="emblemPurple" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d7baff"/><stop offset=".48" stop-color="#a56aff"/><stop offset="1" stop-color="#6425c9"/></linearGradient>
+      <radialGradient id="ballRed" cx="32%" cy="25%"><stop offset="0" stop-color="#ff6689"/><stop offset=".45" stop-color="#c51c4b"/><stop offset="1" stop-color="#5c0928"/></radialGradient>
+      <filter id="softGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>
+    <circle class="emblem-orbit orbit-one" cx="210" cy="195" r="157" fill="none" stroke="#9b5cff" stroke-opacity=".35" stroke-width="1.5" stroke-dasharray="3 12"/>
+    <circle class="emblem-orbit orbit-two" cx="210" cy="195" r="133" fill="none" stroke="#c4a1ff" stroke-opacity=".25" stroke-width="1"/>
+    <g class="emblem-state state-wickets" filter="url(#softGlow)" fill="none" stroke="url(#emblemPurple)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M145 112 L145 278 M210 105 L210 278 M275 112 L275 278" stroke-width="13"/>
+      <path d="M137 100 Q210 82 283 100" stroke-width="10"/>
+      <path d="M145 290 Q210 310 275 290" stroke-width="3" stroke-opacity=".65"/>
+      <path d="M118 330 H302" stroke-width="2" stroke-opacity=".45"/>
+    </g>
+    <g class="emblem-state state-ball" filter="url(#softGlow)">
+      <circle cx="210" cy="190" r="91" fill="url(#ballRed)" stroke="#ff8ba8" stroke-width="2.5"/>
+      <path d="M163 106 C246 145 246 235 163 274" fill="none" stroke="#ffe8ee" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 10"/>
+      <path d="M257 106 C174 145 174 235 257 274" fill="none" stroke="#ffe8ee" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 10"/>
+      <path d="M145 137 Q210 190 145 243 M275 137 Q210 190 275 243" fill="none" stroke="#ffb4c7" stroke-opacity=".4" stroke-width="2"/>
+    </g>
+  </svg>
+  <div class="emblem-label">WICKET <span>TRACKER</span></div>
+  <div class="emblem-hint">HOVER TO SWITCH THE GAME</div>
+</div>
+</div>
+<script src="/js/hero-emblem.js"></script>
+</body></html>
