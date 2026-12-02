@@ -12,14 +12,14 @@ async function loadDashboard(){
     if(jobsStat)jobsStat.textContent=jobs.length;
     const jobsEl=document.querySelector("#analyzedJobs");
     if(jobsEl){
-      jobsEl.innerHTML=jobs.length?`<div class="table-wrap"><table><thead><tr><th>Video</th><th>Status</th><th>Line / Length</th><th>Tracked Points</th><th>Outputs</th></tr></thead><tbody>${jobs.slice(0,8).map(j=>{
+      jobsEl.innerHTML=jobs.length?`<div class="table-wrap"><table><thead><tr><th>Video</th><th>Status</th><th>Line / Length</th><th>Pitching Point</th><th>Heatmaps</th></tr></thead><tbody>${jobs.slice(0,8).map(j=>{
         const d=j.delivery||{};
         const zone=(d.line_zone&&d.length_zone)?`${escapeHtml(d.line_zone)} / ${escapeHtml(d.length_zone)}`:(d.reason?escapeHtml(d.reason):"—");
+        const pitchPt=d.pitching_point?`(${Number(d.pitching_point.x_meters).toFixed(2)}m, ${Number(d.pitching_point.y_meters).toFixed(2)}m)`:"—";
         const links=[];
-        if(j.overlay_url)links.push(`<a class="text-link" href="${j.overlay_url}" target="_blank">Overlay MP4</a>`);
-        if(j.charts?.density)links.push(`<a class="text-link" href="${j.charts.density}" target="_blank">Heatmap</a>`);
+        if(j.charts?.density)links.push(`<a class="text-link" href="${j.charts.density}" target="_blank">Density Heatmap</a>`);
         if(j.charts?.zone_matrix)links.push(`<a class="text-link" href="${j.charts.zone_matrix}" target="_blank">6x5 Matrix</a>`);
-        return `<tr><td>${escapeHtml(j.filename)}</td><td><span class="status">${escapeHtml(j.analysis_status)}</span></td><td>${zone}</td><td>${d.point_count??0}</td><td>${links.join(" · ")||"—"}</td></tr>`;
+        return `<tr><td>${escapeHtml(j.filename)}</td><td><span class="status">${escapeHtml(j.analysis_status)}</span></td><td>${zone}</td><td>${pitchPt}</td><td>${links.join(" · ")||"—"}</td></tr>`;
       }).join("")}</tbody></table></div>`:`<p class="empty">No videos analyzed yet. <a class="text-link" href="/upload.html">Upload your first delivery clip →</a></p>`;
     }
     const el=document.querySelector("#recentMatches");
@@ -33,8 +33,8 @@ function renderAnalysisResult(result){
   if(!box)return;
   const d=result.delivery||{};
   const pitchPt=d.pitching_point?`(${Number(d.pitching_point.x_meters).toFixed(2)}m, ${Number(d.pitching_point.y_meters).toFixed(2)}m)`:"Not confirmed";
-  const chartEntries=[["Pitching Density Heatmap",result.charts?.density],["6x5 Line & Length Zone Matrix",result.charts?.zone_matrix],["3D Pitch Trajectory Map",result.charts?.pitch_3d]].filter(([,url])=>Boolean(url));
-  box.innerHTML=`<div class="notice" style="margin-top:1.25rem;"><h3 style="margin-top:0;">Analysis Complete: ${escapeHtml(result.filename)}</h3><p><strong>Status:</strong> ${escapeHtml(result.analysis_status)} ${d.reason?`(${escapeHtml(d.reason)})`:""}</p><p><strong>Tracked Ball Points:</strong> ${d.point_count??0} · <strong>Pitching Point:</strong> ${pitchPt}</p><p><strong>Line Zone:</strong> ${escapeHtml(d.line_zone||"—")} · <strong>Length Zone:</strong> ${escapeHtml(d.length_zone||"—")}</p>${result.error?`<p class="error">${escapeHtml(result.error)}</p>`:""}</div>${result.overlay_url?`<div style="margin-top:1.25rem;"><h3>Trajectory Overlay Video</h3><video src="${result.overlay_url}" controls autoplay loop muted style="width:100%;max-height:480px;border-radius:12px;background:#000;"></video></div>`:""}${chartEntries.length?`<div style="margin-top:1.25rem;"><h3>Pitching &amp; Zone Analytics</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;">${chartEntries.map(([title,url])=>`<div style="background:rgba(255,255,255,0.04);padding:0.75rem;border-radius:12px;"><p style="margin:0 0 0.5rem 0;font-weight:600;">${title}</p><a href="${url}" target="_blank"><img src="${url}" alt="${title}" style="width:100%;border-radius:8px;"></a></div>`).join("")}</div></div>`:""}`;
+  const chartEntries=[["Pitching Density Heatmap",result.charts?.density],["6x5 Line & Length Zone Matrix",result.charts?.zone_matrix]].filter(([,url])=>Boolean(url));
+  box.innerHTML=`<div class="notice" style="margin-top:1.25rem;"><h3 style="margin-top:0;">Analysis Complete: ${escapeHtml(result.filename)}</h3><p><strong>Status:</strong> ${escapeHtml(result.analysis_status)} ${d.reason?`(${escapeHtml(d.reason)})`:""}</p><p><strong>Pitching Point:</strong> ${pitchPt}</p><p><strong>Line Zone:</strong> ${escapeHtml(d.line_zone||"—")} · <strong>Length Zone:</strong> ${escapeHtml(d.length_zone||"—")}</p>${result.error?`<p class="error">${escapeHtml(result.error)}</p>`:""}</div>${chartEntries.length?`<div style="margin-top:1.25rem;"><h3>Pitching &amp; Zone Analytics</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;">${chartEntries.map(([title,url])=>`<div style="background:rgba(255,255,255,0.04);padding:0.75rem;border-radius:12px;"><p style="margin:0 0 0.5rem 0;font-weight:600;">${title}</p><a href="${url}" target="_blank"><img src="${url}" alt="${title}" style="width:100%;border-radius:8px;"></a></div>`).join("")}</div></div>`:""}`;
 }
 document.querySelector("#uploadForm")?.addEventListener("submit",async e=>{
   e.preventDefault();
@@ -44,18 +44,25 @@ document.querySelector("#uploadForm")?.addEventListener("submit",async e=>{
   const btn=document.querySelector("#uploadBtn");
   const box=document.querySelector("#analysisResult");
   if(!file)return;
-  const allowed=["video/mp4","video/quicktime","video/x-matroska"];
-  if(!allowed.includes(file.type)){msg.textContent="Please choose an MP4, MOV or MKV video.";return;}
+  const ext=file.name.split(".").pop().toLowerCase();
+  if(!["mp4","mov","mkv"].includes(ext)){msg.textContent="Please choose an MP4, MOV or MKV video.";return;}
   if(file.size>500*1024*1024){msg.textContent="File exceeds 500 MB.";return;}
   const form=new FormData();
   form.append("file",file);
   if(btn)btn.disabled=true;
   if(box)box.innerHTML="";
-  msg.textContent="Uploading & running YOLOv8 trajectory + heatmap pipeline (takes ~1–2 minutes)…";
+  msg.textContent="Uploading video…";
   try{
-    const result=await api("/videos/upload",{method:"POST",headers:{},body:form});
+    let job=await api("/videos/upload",{method:"POST",headers:{},body:form});
+    const started=Date.now();
+    while(job.analysis_status==="processing"){
+      const secs=Math.round((Date.now()-started)/1000);
+      msg.textContent=`Running pitch detection + heatmap pipeline (${secs}s elapsed)${job.progress?` — ${job.progress}`:"…"}`;
+      await new Promise(r=>setTimeout(r,3000));
+      job=await api(`/videos/jobs/${job.job_id}`);
+    }
     msg.textContent="";
-    renderAnalysisResult(result);
+    renderAnalysisResult(job);
   }catch(err){
     msg.textContent=err.message;
   }finally{

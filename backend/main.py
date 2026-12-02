@@ -52,7 +52,7 @@ OUTPUTS_DIR = Path("outputs")
 JOBS_DIR = OUTPUTS_DIR / "jobs"
 JOBS_DIR.mkdir(parents=True, exist_ok=True)
 
-def _run_analysis_pipeline(video_path: Path, job_dir: Path, original_filename: str, user_id: int) -> dict:
+def _run_analysis_pipeline(video_path: Path, job_dir: Path, original_filename: str, user_id: int, size: int) -> dict:
     job_dir.mkdir(parents=True, exist_ok=True)
     job_id = job_dir.name
     pitch_model = Path("models/pitch_detector/best.pt")
@@ -60,11 +60,20 @@ def _run_analysis_pipeline(video_path: Path, job_dir: Path, original_filename: s
     traj_script = Path("delivery-analyzer/trajectories_v2.py")
     heat_script = Path("delivery-analyzer/heatmaps_v2.py")
     if not pitch_model.exists() or not ball_model.exists():
-        return {"job_id": job_id, "user_id": user_id, "filename": original_filename, "analysis_status": "error", "error": "YOLO model weights missing under models/."}
-    traj_cmd = [sys.executable, str(traj_script), "--video", str(video_path), "--debug", "--pitch-model", str(pitch_model), "--ball-model", str(ball_model), "--out-dir", str(job_dir)]
-    traj_res = subprocess.run(traj_cmd, capture_output=True, text=True)
-    deliveries_file = job_dir / "deliveries.json"
+        summary = {"job_id": job_id, "user_id": user_id, "filename": original_filename, "stored_as": video_path.name, "bytes": size, "created_at": datetime.now(timezone.utc).isoformat(), "analysis_status": "error", "delivery": {}, "charts": {}, "error": "YOLO model weights missing under models/."}
+        (job_dir / "job_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        return summary
+    log_path = job_dir / "job.log"
+    with log_path.open("w", encoding="utf-8") as log_file:
+        traj_cmd = [sys.executable, str(traj_script), "--video", str(video_path), "--pitch-model", str(pitch_model), "--ball-model", str(ball_model), "--out-dir", str(job_dir)]
+        traj_res = subprocess.run(traj_cmd, stdout=log_file, stderr=subprocess.STDOUT)
+        deliveries_file = job_dir / "deliveries.json"
+        if deliveries_file.exists() and heat_script.exists():
+            subprocess.run([sys.executable, str(heat_script), str(deliveries_file), "-o", str(job_dir / "analytics")], stdout=log_file, stderr=subprocess.STDOUT)
+    for mp4 in job_dir.glob("*_overlay.mp4"):
+        mp4.unlink(missing_ok=True)
     delivery = {}
+    deliveries_file = job_dir / "deliveries.json"
     if deliveries_file.exists():
         try:
             data = json.loads(deliveries_file.read_text(encoding="utf-8"))
@@ -73,18 +82,16 @@ def _run_analysis_pipeline(video_path: Path, job_dir: Path, original_filename: s
         except Exception:
             pass
     analytics_dir = job_dir / "analytics"
-    if deliveries_file.exists() and heat_script.exists():
-        subprocess.run([sys.executable, str(heat_script), str(deliveries_file), "-o", str(analytics_dir)], capture_output=True, text=True)
-    overlay_url = None
-    overlay_files = list(job_dir.glob("*_overlay.mp4")) or list(job_dir.glob("*_debug.mp4"))
-    if overlay_files:
-        overlay_url = f"/outputs/jobs/{job_id}/{overlay_files[0].name}"
+    (analytics_dir / "pitch_map_3d.png").unlink(missing_ok=True)
     charts = {}
-    for key, fname in [("density", "heatmap_density.png"), ("zone_matrix", "zone_matrix_6x5.png"), ("pitch_3d", "pitch_map_3d.png")]:
+    for key, fname in [("density", "heatmap_density.png"), ("zone_matrix", "zone_matrix_6x5.png")]:
         if (analytics_dir / fname).exists():
             charts[key] = f"/outputs/jobs/{job_id}/analytics/{fname}"
     status = delivery.get("status") or ("completed" if traj_res.returncode == 0 else "error")
-    summary = {"job_id": job_id, "user_id": user_id, "filename": original_filename, "stored_as": video_path.name, "created_at": datetime.now(timezone.utc).isoformat(), "analysis_status": status, "delivery": delivery, "overlay_url": overlay_url, "charts": charts, "error": traj_res.stderr[-500:] if traj_res.returncode != 0 else None}
+    err_text = None
+    if traj_res.returncode != 0 and log_path.exists():
+        err_text = log_path.read_text(encoding="utf-8", errors="ignore")[-500:]
+    summary = {"job_id": job_id, "user_id": user_id, "filename": original_filename, "stored_as": video_path.name, "bytes": size, "created_at": datetime.now(timezone.utc).isoformat(), "analysis_status": status, "delivery": delivery, "charts": charts, "error": err_text}
     (job_dir / "job_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
 
@@ -108,10 +115,29 @@ async def upload_video(file: UploadFile = File(...), user: User = Depends(get_cu
         raise
     finally:
         await file.close()
-    job_dir = JOBS_DIR / Path(safe_name).stem
-    result = await asyncio.to_thread(_run_analysis_pipeline, destination, job_dir, file.filename or safe_name, user.id)
-    result["bytes"] = size
-    return result
+    job_id = Path(safe_name).stem
+    job_dir = JOBS_DIR / job_id
+    job_dir.mkdir(parents=True, exist_ok=True)
+    initial = {"job_id": job_id, "user_id": user.id, "filename": file.filename or safe_name, "stored_as": safe_name, "bytes": size, "created_at": datetime.now(timezone.utc).isoformat(), "analysis_status": "processing", "delivery": {}, "charts": {}, "error": None}
+    (job_dir / "job_summary.json").write_text(json.dumps(initial, indent=2), encoding="utf-8")
+    asyncio.create_task(asyncio.to_thread(_run_analysis_pipeline, destination, job_dir, file.filename or safe_name, user.id, size))
+    return initial
+
+@app.get("/api/videos/jobs/{job_id}")
+def get_video_job(job_id: str, user: User = Depends(get_current_user)):
+    if not job_id.startswith(f"user{user.id}_"):
+        raise HTTPException(status_code=403, detail="Access denied")
+    job_dir = JOBS_DIR / job_id
+    summary_file = job_dir / "job_summary.json"
+    if not summary_file.exists():
+        raise HTTPException(status_code=404, detail="Job not found")
+    data = json.loads(summary_file.read_text(encoding="utf-8"))
+    log_path = job_dir / "job.log"
+    if data.get("analysis_status") == "processing" and log_path.exists():
+        lines = [ln.strip() for ln in log_path.read_text(encoding="utf-8", errors="ignore").splitlines() if ln.strip()]
+        if lines:
+            data["progress"] = lines[-1][-120:]
+    return data
 
 @app.get("/api/videos/jobs")
 def list_video_jobs(user: User = Depends(get_current_user)):
