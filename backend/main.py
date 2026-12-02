@@ -1,4 +1,5 @@
-import os
+import asyncio, json, os, subprocess, sys
+from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
 from fastapi.staticfiles import StaticFiles
@@ -12,7 +13,8 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(title="Wicket Tracker API", version="1.0.0")
 
 @app.get("/api/health")
-def health(): return {"status": "ok", "service": "Wicket Tracker API"}
+def health():
+    return {"status": "ok", "service": "Wicket Tracker API"}
 
 @app.post("/api/auth/register", response_model=UserOut, status_code=201)
 def register(payload: RegisterIn, db: Session = Depends(get_db)):
@@ -31,7 +33,8 @@ def login(payload: LoginIn, db: Session = Depends(get_db)):
     return {"access_token": create_access_token(user.id), "token_type": "bearer"}
 
 @app.get("/api/auth/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)): return user
+def me(user: User = Depends(get_current_user)):
+    return user
 
 @app.post("/api/matches", response_model=MatchOut, status_code=201)
 def create_match(payload: MatchIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -43,7 +46,48 @@ def create_match(payload: MatchIn, db: Session = Depends(get_db), user: User = D
 def list_matches(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return db.query(Match).filter(Match.owner_id == user.id).order_by(Match.created_at.desc()).all()
 
-UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads")); UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+OUTPUTS_DIR = Path("outputs")
+JOBS_DIR = OUTPUTS_DIR / "jobs"
+JOBS_DIR.mkdir(parents=True, exist_ok=True)
+
+def _run_analysis_pipeline(video_path: Path, job_dir: Path, original_filename: str, user_id: int) -> dict:
+    job_dir.mkdir(parents=True, exist_ok=True)
+    job_id = job_dir.name
+    pitch_model = Path("models/pitch_detector/best.pt")
+    ball_model = Path("models/ball_detector/ball_detector.pt")
+    traj_script = Path("delivery-analyzer/trajectories_v2.py")
+    heat_script = Path("delivery-analyzer/heatmaps_v2.py")
+    if not pitch_model.exists() or not ball_model.exists():
+        return {"job_id": job_id, "user_id": user_id, "filename": original_filename, "analysis_status": "error", "error": "YOLO model weights missing under models/."}
+    traj_cmd = [sys.executable, str(traj_script), "--video", str(video_path), "--debug", "--pitch-model", str(pitch_model), "--ball-model", str(ball_model), "--out-dir", str(job_dir)]
+    traj_res = subprocess.run(traj_cmd, capture_output=True, text=True)
+    deliveries_file = job_dir / "deliveries.json"
+    delivery = {}
+    if deliveries_file.exists():
+        try:
+            data = json.loads(deliveries_file.read_text(encoding="utf-8"))
+            if isinstance(data, list) and data:
+                delivery = data[0]
+        except Exception:
+            pass
+    analytics_dir = job_dir / "analytics"
+    if deliveries_file.exists() and heat_script.exists():
+        subprocess.run([sys.executable, str(heat_script), str(deliveries_file), "-o", str(analytics_dir)], capture_output=True, text=True)
+    overlay_url = None
+    overlay_files = list(job_dir.glob("*_overlay.mp4")) or list(job_dir.glob("*_debug.mp4"))
+    if overlay_files:
+        overlay_url = f"/outputs/jobs/{job_id}/{overlay_files[0].name}"
+    charts = {}
+    for key, fname in [("density", "heatmap_density.png"), ("zone_matrix", "zone_matrix_6x5.png"), ("pitch_3d", "pitch_map_3d.png")]:
+        if (analytics_dir / fname).exists():
+            charts[key] = f"/outputs/jobs/{job_id}/analytics/{fname}"
+    status = delivery.get("status") or ("completed" if traj_res.returncode == 0 else "error")
+    summary = {"job_id": job_id, "user_id": user_id, "filename": original_filename, "stored_as": video_path.name, "created_at": datetime.now(timezone.utc).isoformat(), "analysis_status": status, "delivery": delivery, "overlay_url": overlay_url, "charts": charts, "error": traj_res.stderr[-500:] if traj_res.returncode != 0 else None}
+    (job_dir / "job_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    return summary
+
 @app.post("/api/videos/upload")
 async def upload_video(file: UploadFile = File(...), user: User = Depends(get_current_user)):
     suffix = Path(file.filename or "").suffix.lower()
@@ -64,7 +108,23 @@ async def upload_video(file: UploadFile = File(...), user: User = Depends(get_cu
         raise
     finally:
         await file.close()
-    return {"message": "Video uploaded", "filename": file.filename, "stored_as": safe_name, "bytes": size, "analysis_status": "uploaded_pending_ocr"}
+    job_dir = JOBS_DIR / Path(safe_name).stem
+    result = await asyncio.to_thread(_run_analysis_pipeline, destination, job_dir, file.filename or safe_name, user.id)
+    result["bytes"] = size
+    return result
+
+@app.get("/api/videos/jobs")
+def list_video_jobs(user: User = Depends(get_current_user)):
+    prefix = f"user{user.id}_"
+    jobs = []
+    for summary_file in JOBS_DIR.glob(f"{prefix}*/job_summary.json"):
+        try:
+            jobs.append(json.loads(summary_file.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+    jobs.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+    return jobs
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+app.mount("/outputs", StaticFiles(directory=OUTPUTS_DIR), name="outputs")
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
